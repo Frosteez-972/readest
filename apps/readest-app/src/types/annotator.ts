@@ -12,6 +12,7 @@ export type AnnotationToolType =
   | 'translate'
   | 'tts'
   | 'proofread'
+  | 'workshop'
   | 'share'
   | 'shareqr'
   | 'quotecard';

@@ -1,6 +1,6 @@
 import type { IconType } from 'react-icons';
 import { LuBookA, LuScanSearch } from 'react-icons/lu';
-import { PiNotePencil, PiRobot } from 'react-icons/pi';
+import { PiFlask, PiNotePencil, PiRobot } from 'react-icons/pi';
 import { RiQuillPenLine } from 'react-icons/ri';
 
 import type { TranslationFunc } from '@/hooks/useTranslation';
@@ -28,4 +28,5 @@ export const getNotebookTabs = (_: TranslationFunc): Record<NotebookTab, Noteboo
     settings: { id: 'settings.language.dictionaries.manage', label: _('Manage Dictionaries') },
   },
   xray: { label: _('X-Ray'), icon: LuScanSearch, title: _('X-Ray'), titleIcon: LuScanSearch },
+  workshop: { label: _('Workshop'), icon: PiFlask, title: _('Workshops'), titleIcon: PiFlask },
 });

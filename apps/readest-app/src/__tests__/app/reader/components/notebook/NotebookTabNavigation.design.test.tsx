@@ -39,17 +39,17 @@ describe('NotebookTabNavigation design regression', () => {
 
   // The Dictionary tab keeps the latest lookup beside the notes (#7730), so the
   // footer always has two tabs to switch between.
-  it('shows the Notes and Dictionary tabs when AI is disabled', () => {
+  it('shows the Notes, Dictionary and Workshop tabs when AI is disabled', () => {
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
-    expect(tabNames()).toEqual(['Notes', 'Dictionary']);
+    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'Workshop']);
   });
 
   it('shows the Notes, AI and Dictionary tabs when AI is enabled', () => {
     h.aiEnabled = true;
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
-    expect(tabNames()).toEqual(['Notes', 'AI', 'Dictionary']);
+    expect(tabNames()).toEqual(['Notes', 'AI', 'Dictionary', 'Workshop']);
   });
 
   // With the X-Ray only on the toolbar, its tab stayed until another tab was opened.
@@ -57,7 +57,7 @@ describe('NotebookTabNavigation design regression', () => {
     h.tools = ['copy', 'xray'];
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
-    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'X-Ray']);
+    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'X-Ray', 'Workshop']);
   });
 
   // The active tab is shown by its background alone; screen readers need the
@@ -71,6 +71,7 @@ describe('NotebookTabNavigation design regression', () => {
     expect(pressed).toEqual([
       ['Notes', 'false'],
       ['Dictionary', 'true'],
+      ['Workshop', 'false'],
     ]);
   });
 

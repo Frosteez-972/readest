@@ -42,6 +42,7 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
   if (aiEnabled) tabs.push('ai');
   tabs.push('dictionary');
   if (xrayEnabled || activeTab === 'xray') tabs.push('xray');
+  tabs.push('workshop');
   const tabInfo = getNotebookTabs(_);
   const getTabLabel = (tab: NotebookTab) => tabInfo[tab].label;
   const getTabIcon = (tab: NotebookTab) => {

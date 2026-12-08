@@ -34,6 +34,7 @@ import NotebookEditor from './NotebookEditor';
 import NotebookTabNavigation from './NotebookTabNavigation';
 
 const XRayView = dynamic(() => import('./XRayView'), { ssr: false });
+const WorkshopView = dynamic(() => import('../atelier/WorkshopView'), { ssr: false });
 
 const MIN_NOTEBOOK_WIDTH = 0.15;
 const MAX_NOTEBOOK_WIDTH = 0.45;
@@ -333,6 +334,8 @@ const Notebook: React.FC = () => {
           <DictionaryView dir={panelDir} />
         ) : notebookActiveTab === 'xray' ? (
           <XRayView key={sideBarBookKey} bookKey={sideBarBookKey} />
+        ) : notebookActiveTab === 'workshop' ? (
+          <WorkshopView key={sideBarBookKey} bookKey={sideBarBookKey} />
         ) : (
           <NotebookEditor
             bookKey={sideBarBookKey}

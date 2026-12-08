@@ -130,6 +130,8 @@ import ExportMarkdownDialog from './ExportMarkdownDialog';
 import Dialog from '@/components/Dialog';
 import { getQRCodeDataUrl } from '@/components/settings/integrations/QRCode';
 import QuoteCardDialog from './QuoteCardDialog';
+import AtelierDialog from '../atelier/AtelierDialog';
+import { useAtelierStore } from '@/store/atelierStore';
 import type { QuoteCardColors, QuoteCardFont } from '@/utils/quoteCard';
 import { getFontFamilies } from '@/utils/style';
 import type { QuoteCardContent } from '@/utils/quoteCardRenderer';
@@ -231,6 +233,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
+  const atelierOpenHere = useAtelierStore((s) => s.open?.bookKey === bookKey);
   const { token } = useAuth();
   const { settings, setSettingsDialogBookKey, setSettingsDialogOpen, setActiveSettingsItemId } =
     useSettingsStore();
@@ -2247,6 +2250,26 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   // Saves the word without the dictionary popup, whether or not lookups are
   // saved: adding it is the point of the tool.
+  // Copies the passage, as rendered, into a new Workshop and opens it.
+  const handleWorkshop = async () => {
+    if (!selection?.text || !appService || !bookData.book) return;
+    // Across several sections the joined text is the whole selection.
+    const rendered = selection.segments
+      ? ''
+      : getRenderedRunsFromRange(selection.range)
+          .map((run) => run.text)
+          .join('')
+          .trim();
+    const chapter = getBookProgress(bookKey)?.sectionLabel;
+    const { cfi } = selection;
+    handleDismissPopupAndSelection();
+    await useAtelierStore.getState().createAtelier(appService, bookData.book.hash, bookKey, {
+      original: rendered || selection.text,
+      chapter,
+      cfi,
+    });
+  };
+
   const handleAddToVocabulary = () => {
     const capture = getDictionaryCapture();
     if (!selection?.text || !capture) return;
@@ -3054,6 +3077,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           onClick: handleProofread,
           disabled: !supportsProofread(bookData.book?.format) || popupSelectionNoCfi,
         };
+      case 'workshop':
+        return { tooltipText: _(label), Icon, onClick: () => void handleWorkshop() };
       case 'share':
         return { tooltipText: _(label), Icon, onClick: handleShare };
       case 'shareqr':
@@ -3302,6 +3327,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           />
         </Dialog>
       )}
+      {atelierOpenHere && <AtelierDialog />}
       {quoteCard && (
         <QuoteCardDialog
           isOpen

@@ -25,12 +25,14 @@ export const ALL_ANNOTATION_TOOL_TYPES: AnnotationToolType[] = [
   'translate',
   'tts',
   'proofread',
+  'workshop',
   'share',
   'shareqr',
   'quotecard',
 ];
 
-// Default toolbar: the eight pre-existing tools in their original order.
+// Default toolbar: the eight pre-existing tools in their original order, then
+// the Workshop (this fork's rewriting tool).
 // 'share' starts hidden in the Available tray per the #4014 design, and
 // 'copylink' is opt-in the same way (#5452) — a niche action most readers
 // never need, reachable by adding it in Customize Toolbar. So is
@@ -47,6 +49,7 @@ export const DEFAULT_ANNOTATION_TOOLBAR_ITEMS: AnnotationToolType[] = [
   'translate',
   'tts',
   'proofread',
+  'workshop',
 ];
 
 const isTool = (item: AnnotationToolbarItem): item is AnnotationToolType => item !== 'separator';

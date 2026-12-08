@@ -11,6 +11,7 @@ import { BsPencilSquare } from 'react-icons/bs';
 import { BsTranslate } from 'react-icons/bs';
 import { FaHeadphones } from 'react-icons/fa6';
 import { IoIosBuild } from 'react-icons/io';
+import { PiFlask } from 'react-icons/pi';
 import { AnnotationToolType } from '@/types/annotator';
 import { isSystemDictionarySupported } from '@/services/dictionaries/systemDictionary';
 import { stubTranslation as _ } from '@/utils/misc';
@@ -124,6 +125,12 @@ export const annotationToolButtons = createAnnotationToolButtons([
     label: _('Proofread'),
     tooltip: _('Proofread text after selection'),
     Icon: IoIosBuild,
+  },
+  {
+    type: 'workshop',
+    label: _('Workshop'),
+    tooltip: _('Rewrite the selection in the Workshop'),
+    Icon: PiFlask,
   },
   {
     type: 'share',
