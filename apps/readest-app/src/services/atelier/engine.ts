@@ -61,7 +61,10 @@ export const EXPERIMENT_GROUPS: {
   },
 ];
 
-const WORD = /[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu;
+// A word, or an elided pronoun or article on its own ("s'" of "s'estompait"),
+// so the lexicon sees "estompait".
+export const WORD =
+  /(?:[cdjlmnst]|qu|jusqu|lorsqu|puisqu|quoiqu)['’](?=\p{L})|[\p{L}\p{N}][\p{L}\p{N}’'-]*/giu;
 const LOWER_START = /^\s*[\p{Ll}]/u;
 const ABBREVIATIONS = new Set([
   'm',
@@ -596,6 +599,116 @@ export const wordDiff = (before: string, after: string): DiffPart[] => {
   return parts;
 };
 
+// What the Workshop colours, as Lecteur did: verbs by tense (compound tenses
+// on the auxiliary and the participle), adjectives and adverbs.
+export type MarkKind =
+  | 'ps'
+  | 'imp'
+  | 'pres'
+  | 'pc'
+  | 'pqp'
+  | 'fut'
+  | 'autre'
+  | 'adjectif'
+  | 'adverbe';
+
+export interface Mark {
+  start: number;
+  end: number;
+  kind: MarkKind;
+  // The participle of a compound tense: coloured, but not counted again.
+  participle?: true;
+}
+
+const verbal = (m: string[]) => m.filter((x) => /:V/.test(x));
+
+const isConjugated = (toks: Token[], i: number, morph: Morph) => {
+  const m = morph(toks[i]!.text);
+  if (!has(verbal(m), CONJUGATED)) return false;
+  const previous = i > 0 ? lower(toks[i - 1]!.text) : '';
+  // "puis" is the adverb, unless "je" says it is "pouvoir".
+  if (has(m, /:W/) && !SUBJECTS.has(previous)) return false;
+  return !(has(m, /:[NAD]/) && DETERMINERS.has(previous));
+};
+
+// An adverb that is also a conjunction, preposition, determiner or pronoun
+// ("si", "puis", "depuis", "toute") counts only when it bears on the adjective
+// or adverb right after it ("si froid").
+const isAdverbMark = (text: string, toks: Token[], i: number, morph: Morph) => {
+  const m = morph(toks[i]!.text);
+  if (!has(m, /:W/) || has(m, /:X/)) return false;
+  if (!has(m, /:[CRDO]/)) return true;
+  const next = toks[i + 1];
+  return (
+    !!next && /^\s+$/.test(text.slice(toks[i]!.end, next.start)) && has(morph(next.text), /:[AW]/)
+  );
+};
+
+const simpleTense = (m: string[], pastNarrative: boolean): MarkKind => {
+  const v = verbal(m);
+  if (has(v, /:Is/) && has(v, /:Ip/)) return pastNarrative ? 'ps' : 'pres';
+  if (has(v, /:Is/)) return 'ps';
+  if (has(v, /:Iq/)) return 'imp';
+  if (has(v, /:Ip/)) return 'pres';
+  if (has(v, /:(?:If|K)/)) return 'fut';
+  return 'autre';
+};
+
+const compoundTense = (auxiliary: MarkKind): MarkKind =>
+  auxiliary === 'pres' ? 'pc' : auxiliary === 'imp' ? 'pqp' : auxiliary === 'fut' ? 'fut' : 'autre';
+
+const isAdjective = (toks: Token[], i: number, morph: Morph) => {
+  const m = morph(toks[i]!.text);
+  if (!has(m, /:A/) || has(m, /:[VG]/)) return false;
+  if (!has(m, /:N/) || isEpithet(toks, i, morph)) return true;
+  let j = i - 1;
+  while (j >= 0 && has(morph(toks[j]!.text), /:W/)) j--;
+  return j >= 0 && lemma(morph(toks[j]!.text)).some((l) => COPULAS.has(l));
+};
+
+export const analyzeWords = (text: string, morph: Morph): Mark[] => {
+  const toks = tokens(text);
+  const pastNarrative = toks.some((t) => {
+    const v = verbal(morph(t.text));
+    return has(v, /:Is/) && !has(v, /:Ip/);
+  });
+  const marks: Mark[] = [];
+  const kindAt = new Map<number, MarkKind>();
+  const participles = new Set<number>();
+  toks.forEach((t, i) => {
+    if (kindAt.has(i)) return;
+    if (isConjugated(toks, i, morph)) {
+      const m = morph(t.text);
+      const tense = simpleTense(m, pastNarrative);
+      kindAt.set(i, tense);
+      if (lemma(verbal(m)).some((l) => l === 'avoir' || l === 'être')) {
+        let j = i + 1;
+        while (
+          j < toks.length &&
+          has(morph(toks[j]!.text), /:[WX]/) &&
+          !has(morph(toks[j]!.text), /:Q/)
+        )
+          j++;
+        if (j < toks.length && has(morph(toks[j]!.text), /:Q/)) {
+          kindAt.set(i, compoundTense(tense));
+          kindAt.set(j, compoundTense(tense));
+          participles.add(j);
+        }
+      }
+    } else if (isAdjective(toks, i, morph)) {
+      kindAt.set(i, 'adjectif');
+    } else if (isAdverbMark(text, toks, i, morph)) {
+      kindAt.set(i, 'adverbe');
+    }
+  });
+  for (const [i, kind] of [...kindAt].sort((a, b) => a[0] - b[0])) {
+    const mark: Mark = { start: toks[i]!.start, end: toks[i]!.end, kind };
+    if (participles.has(i)) mark.participle = true;
+    marks.push(mark);
+  }
+  return marks;
+};
+
 export interface TextStats {
   words: number;
   sentences: number;
@@ -605,6 +718,8 @@ export interface TextStats {
   adverbs: number;
   intensifiers: number;
   dialogueLines: number;
+  // How many of each kind of mark, with the lexicon only.
+  marks?: Partial<Record<MarkKind, number>>;
 }
 
 export const textStats = (text: string, morph?: Morph): TextStats => {
@@ -630,6 +745,12 @@ export const textStats = (text: string, morph?: Morph): TextStats => {
     adverbs,
     intensifiers,
     dialogueLines: lines.filter(isDialogueLine).length,
+    marks: morph
+      ? analyzeWords(text, morph).reduce<Partial<Record<MarkKind, number>>>((acc, m) => {
+          if (!m.participle) acc[m.kind] = (acc[m.kind] ?? 0) + 1;
+          return acc;
+        }, {})
+      : undefined,
   };
 };
 

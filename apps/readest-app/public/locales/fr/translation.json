@@ -3259,5 +3259,16 @@
   "Workshops": "Ateliers",
   "{{n}} removed: {{words}}": "{{n}} retiré(s) : {{words}}",
   "Take Out": "Retirer",
-  "Go to the passage": "Aller au passage"
+  "Go to the passage": "Aller au passage",
+  "Simple past": "Passé simple",
+  "Imperfect": "Imparfait",
+  "Present": "Présent",
+  "Perfect (passé composé)": "Passé composé",
+  "Pluperfect": "Plus-que-parfait",
+  "Future and conditional": "Futur et conditionnel",
+  "Other tenses": "Autres temps",
+  "Adjectives": "Adjectifs",
+  "Adverbs": "Adverbes",
+  "Colours": "Couleurs",
+  "Show or hide in colour": "Afficher ou masquer en couleur"
 }

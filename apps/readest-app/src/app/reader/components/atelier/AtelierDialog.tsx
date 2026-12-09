@@ -5,6 +5,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useAtelierStore } from '@/store/atelierStore';
 import { eventDispatcher } from '@/utils/event';
 import {
+  analyzeWords,
   customExperiment,
   EXPERIMENT_GROUPS,
   keepBeginning,
@@ -12,13 +13,29 @@ import {
   textStats,
   wordDiff,
   type ExperimentId,
+  type MarkKind,
   type Morph,
   type TextStats,
 } from '@/services/atelier/engine';
+import { useThemeStore } from '@/store/themeStore';
+import { MARK_KINDS, MarkedText, MarkedTextarea, markStyle } from './MarkedText';
 import { checkGrammar, loadMorph, type GrammarError } from '@/services/atelier/grammalecte';
 import Dialog from '@/components/Dialog';
 
 type Panel = 'edit' | 'diff' | 'figures' | 'check';
+
+const ALL_KINDS = new Set<MarkKind>(MARK_KINDS.map((k) => k.kind));
+const TENSES: MarkKind[] = ['ps', 'imp', 'pres', 'pc', 'pqp', 'fut', 'autre'];
+
+// The boxes an experiment works on, emphasised after it runs (Lecteur's "cibles").
+const TARGETS: Partial<Record<ExperimentId, MarkKind[]>> = {
+  adverbes: ['adverbe'],
+  adjectifs: ['adjectif'],
+  intensifs: ['adverbe'],
+  action: ['imp'],
+  decor: ['imp'],
+  verbes: TENSES,
+};
 
 const AtelierDialog: React.FC = () => {
   const _ = useTranslation();
@@ -41,6 +58,12 @@ const AtelierDialog: React.FC = () => {
   const [errors, setErrors] = useState<GrammarError[] | null>(null);
   const [wordsDraft, setWordsDraft] = useState('');
   const morphRef = useRef<Morph | null>(null);
+  const isDarkMode = useThemeStore((s) => s.isDarkMode);
+  // Kinds shown in colour; the lexicon's answers bump `lexicon` to recolour.
+  const [shown, setShown] = useState<Set<MarkKind>>(ALL_KINDS);
+  const [colours, setColours] = useState(true);
+  const [lexicon, setLexicon] = useState(0);
+  const [targets, setTargets] = useState<MarkKind[]>([]);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -50,7 +73,7 @@ const AtelierDialog: React.FC = () => {
     setPanel('edit');
     setNote('');
     setErrors(null);
-    morphRef.current = null;
+    setTargets([]);
     // Reset only when another workshop opens, not on each save of this one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [atelier?.id]);
@@ -82,15 +105,47 @@ const AtelierDialog: React.FC = () => {
     persist(value);
   };
 
-  const getMorph = async () => {
-    if (morphRef.current) return morphRef.current;
+  const getMorph = async (value = text) => {
     try {
-      morphRef.current = await loadMorph(`${atelier?.original ?? ''}\n${text}`);
+      morphRef.current = await loadMorph(`${atelier?.original ?? ''}\n${value}`);
+      setLexicon((n) => n + 1);
     } catch (error) {
       console.error('Grammalecte failed to load:', error);
       return undefined;
     }
     return morphRef.current;
+  };
+
+  // Ask for the words of the passage as it changes, a moment after typing.
+  useEffect(() => {
+    if (!atelier) return;
+    const timer = setTimeout(() => void getMorph(text), 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, atelier?.id]);
+
+  const originalMarks = useMemo(
+    () => (morphRef.current && atelier ? analyzeWords(atelier.original, morphRef.current) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [atelier?.original, lexicon],
+  );
+  const textMarks = useMemo(
+    () => (morphRef.current ? analyzeWords(text, morphRef.current) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [text, lexicon],
+  );
+  const count = (marks: typeof textMarks, kind: MarkKind) =>
+    marks.filter((m) => m.kind === kind && !m.participle).length;
+  const visible = colours ? shown : new Set<MarkKind>();
+
+  const toggleKind = (kind: MarkKind) => {
+    setColours(true);
+    setShown((prev) => {
+      const next = new Set(prev);
+      if (next.has(kind)) next.delete(kind);
+      else next.add(kind);
+      return next;
+    });
   };
 
   const handleExperiment = async (id: ExperimentId) => {
@@ -103,6 +158,7 @@ const AtelierDialog: React.FC = () => {
       return;
     }
     replace(result.text, removedNote(result.removed));
+    setTargets(TARGETS[id] ?? []);
     setPanel('edit');
   };
 
@@ -187,9 +243,12 @@ const AtelierDialog: React.FC = () => {
   const figures = useMemo(
     () =>
       panel === 'figures' && atelier
-        ? ([textStats(atelier.original), textStats(text)] as const)
+        ? ([
+            textStats(atelier.original, morphRef.current ?? undefined),
+            textStats(text, morphRef.current ?? undefined),
+          ] as const)
         : null,
-    [panel, atelier, text],
+    [panel, atelier, text, lexicon],
   );
 
   if (!open || !atelier) return null;
@@ -204,7 +263,7 @@ const AtelierDialog: React.FC = () => {
     </button>
   );
 
-  const FIGURE_ROWS: [keyof TextStats, string][] = [
+  const FIGURE_ROWS: [Exclude<keyof TextStats, 'marks'>, string][] = [
     ['words', _('Words')],
     ['sentences', _('Sentences')],
     ['paragraphs', _('Paragraphs')],
@@ -232,14 +291,59 @@ const AtelierDialog: React.FC = () => {
         {tab('diff', _('Differences'))}
         {tab('figures', _('Figures'))}
         {tab('check', _('Check'), () => void handleCheck())}
+        <button
+          type='button'
+          aria-pressed={colours}
+          className={clsx('btn btn-sm', colours ? 'btn-contrast' : 'btn-ghost eink-bordered')}
+          onClick={() => setColours((c) => !c)}
+        >
+          {_('Colours')}
+        </button>
       </div>
+
+      {morphRef.current && (
+        <div className='flex flex-wrap gap-1.5' role='group' aria-label={_('Colours')}>
+          {MARK_KINDS.map(({ kind, label }) => {
+            const before = count(originalMarks, kind);
+            const after = count(textMarks, kind);
+            if (!before && !after) return null;
+            const on = colours && shown.has(kind);
+            return (
+              <button
+                key={kind}
+                type='button'
+                aria-pressed={on}
+                title={_('Show or hide in colour')}
+                onClick={() => toggleKind(kind)}
+                className={clsx(
+                  'eink-bordered flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs',
+                  targets.includes(kind) ? 'border-base-content' : 'border-base-content/15',
+                  !on && 'opacity-50',
+                )}
+              >
+                <span className='font-serif text-sm' style={markStyle(kind, isDarkMode)}>
+                  Aa
+                </span>
+                <span className='font-medium uppercase'>{_(label)}</span>
+                <span className='tabular-nums opacity-75'>
+                  {before === after ? before : `${before} → ${after}`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className='flex min-h-0 flex-1 flex-col gap-3 sm:flex-row'>
         <div className='flex min-h-0 flex-1 flex-col gap-1'>
           <span className='text-xs font-medium uppercase opacity-60'>{_('Original')}</span>
-          <div className='eink-bordered bg-base-200/40 min-h-24 flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg p-3 font-serif leading-relaxed'>
-            {atelier.original}
-          </div>
+          <MarkedText
+            text={atelier.original}
+            marks={originalMarks}
+            shown={visible}
+            dark={isDarkMode}
+            className='eink-bordered bg-base-200/40 min-h-24 flex-1'
+          />
         </div>
 
         <div className='flex min-h-0 flex-1 flex-col gap-1'>
@@ -253,14 +357,16 @@ const AtelierDialog: React.FC = () => {
                   : _('My Version')}
           </span>
           {panel === 'edit' && (
-            <textarea
-              className='textarea eink-bordered bg-base-100 min-h-24 w-full flex-1 resize-none font-serif text-base leading-relaxed'
-              value={text}
-              aria-label={_('My Version')}
-              onChange={(e) => {
-                setText(e.target.value);
+            <MarkedTextarea
+              text={text}
+              marks={textMarks}
+              shown={visible}
+              dark={isDarkMode}
+              label={_('My Version')}
+              onChange={(value) => {
+                setText(value);
                 setErrors(null);
-                persist(e.target.value);
+                persist(value);
               }}
             />
           )}
@@ -295,10 +401,18 @@ const AtelierDialog: React.FC = () => {
                   {FIGURE_ROWS.map(([key, label]) => (
                     <tr key={key}>
                       <td>{label}</td>
-                      <td className='text-end tabular-nums'>{figures[0][key]}</td>
-                      <td className='text-end tabular-nums'>{figures[1][key]}</td>
+                      <td className='text-end tabular-nums'>{figures[0][key] as number}</td>
+                      <td className='text-end tabular-nums'>{figures[1][key] as number}</td>
                     </tr>
                   ))}
+                  {figures[0].marks &&
+                    MARK_KINDS.map(({ kind, label }) => (
+                      <tr key={kind}>
+                        <td>{_(label)}</td>
+                        <td className='text-end tabular-nums'>{figures[0].marks?.[kind] ?? 0}</td>
+                        <td className='text-end tabular-nums'>{figures[1].marks?.[kind] ?? 0}</td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>

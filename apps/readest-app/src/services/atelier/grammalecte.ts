@@ -1,6 +1,6 @@
 // Grammalecte runs in its own worker (public/grammalecte/worker.js): its
 // dictionary takes about a second to load and must not block the reader.
-import type { Morph } from './engine';
+import { WORD, type Morph } from './engine';
 
 export interface GrammarError {
   start: number;
@@ -40,13 +40,18 @@ const ask = <T>(message: Record<string, unknown>): Promise<T> => {
   });
 };
 
-const WORD = /[\p{L}\p{N}][\p{L}\p{N}’'-]*/gu;
+// Word classes already asked for, kept as the text changes.
+const known = new Map<string, string[]>();
+const morph: Morph = (word) => known.get(word) ?? [];
 
 // The lexicon's word classes for every word of the text.
 export const loadMorph = async (text: string): Promise<Morph> => {
-  const words = Array.from(new Set(text.match(WORD) ?? []));
-  const found = await ask<Record<string, string[]>>({ type: 'morph', words });
-  return (word) => found[word] ?? [];
+  const words = Array.from(new Set(text.match(WORD) ?? [])).filter((w) => !known.has(w));
+  if (words.length) {
+    const found = await ask<Record<string, string[]>>({ type: 'morph', words });
+    for (const w of words) known.set(w, found[w] ?? []);
+  }
+  return morph;
 };
 
 export const checkGrammar = (text: string) => ask<GrammarError[]>({ type: 'check', text });

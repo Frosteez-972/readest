@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analyzeWords,
   customExperiment,
   keepBeginning,
   runExperiment,
@@ -38,6 +39,20 @@ const LEXICON: Record<string, string[]> = {
   froid: ['>froid/:N:A:m:s/*'],
   faisait: ['>faire/:V3_it_q__a:Iq:3s/*'],
   route: ['>route/:N:f:s/*', '>router/:V1__t___zz:Ip:Sp:1s:3s/*'],
+  a: ['>avoir/:V0a__t___a:Ip:3s/*'],
+  avait: ['>avoir/:V0a__t___a:Iq:3s/*'],
+  mangé: ['>manger/:V1_i_t_q__a:Q:A:m:s/*'],
+  dit: ['>dire/:V3__t_q__a:Ip:Is:3s/*', '>dit/:N:m:s/*'],
+  pas: ['>pas/:G:X/*', '>pas/:N:m:i/*'],
+  "s'": ['>se/:G:Oo:O3/*'],
+  estompait: ['>estomper/:V1__t_q__a:Iq:3s/*'],
+  puis: ['>puis/:G:W:Cc/*', '>pouvoir/:V3_it_xx_a:Ip:1s/*'],
+  presque: ['>presque/:G:W/*'],
+  dormit: ['>dormir/:V3_i_____a:Is:3s/*'],
+  je: ['>je/:G:Os:O1s/*'],
+  depuis: ['>depuis/:W/*', '>depuis/:G:R/*'],
+  toute: ['>toute/:W/*', '>toute/:G:Di:f:s/*'],
+  nuit: ['>nuit/:N:f:s/*'],
 };
 const morph: Morph = (word) => LEXICON[word.toLowerCase()] ?? [];
 
@@ -188,6 +203,73 @@ describe('wordDiff', () => {
       { type: 'same', text: 'dort' },
       { type: 'add', text: ' bien' },
     ]);
+  });
+});
+
+describe('analyzeWords', () => {
+  const kinds = (t: string) =>
+    analyzeWords(t, morph).map((m) => `${t.slice(m.start, m.end)}:${m.kind}`);
+
+  it('marks each verb with its tense, compound tenses on both words', () => {
+    expect(kinds('Il entra. Il pleuvait. Il regarde. Il a mangé. Il avait pas mangé.')).toEqual([
+      'entra:ps',
+      'pleuvait:imp',
+      'regarde:pres',
+      'a:pc',
+      'mangé:pc',
+      'avait:pqp',
+      'mangé:pqp',
+    ]);
+  });
+
+  it('marks adverbs and adjectives, epithets and attributes alike', () => {
+    expect(kinds('Le homme était lentement heureux. La vieille maison rouge.')).toEqual([
+      'était:imp',
+      'lentement:adverbe',
+      'heureux:adjectif',
+      'vieille:adjectif',
+      'rouge:adjectif',
+    ]);
+  });
+
+  it('reads an adverb that is also a verb form as the adverb, unless its subject is there', () => {
+    expect(kinds('Il entra, puis il dormit. Il était presque las. Je puis.')).toEqual([
+      'entra:ps',
+      'dormit:ps',
+      'était:imp',
+      'presque:adverbe',
+      'puis:pres',
+    ]);
+  });
+
+  it('leaves prepositions and determiners that are also adverbs, and a "puis" before a comma', () => {
+    expect(
+      kinds('Il pleuvait depuis le matin, toute la nuit. Il entra, puis, lentement, il dormit.'),
+    ).toEqual(['pleuvait:imp', 'entra:ps', 'lentement:adverbe', 'dormit:ps']);
+  });
+
+  it('marks an intensifying "si" as an adverb, not a conditional one', () => {
+    expect(kinds('Si tu viens, il faisait si froid.')).toEqual([
+      'faisait:imp',
+      'si:adverbe',
+      'froid:adjectif',
+    ]);
+  });
+
+  it('reads an elided verb apart from its pronoun', () => {
+    expect(kinds("il s'estompait")).toEqual(['estompait:imp']);
+  });
+
+  it('takes a form shared by present and simple past as past in a past narrative', () => {
+    expect(kinds('Il entra. Il dit non.')).toEqual(['entra:ps', 'dit:ps']);
+    expect(kinds('Il regarde. Il dit non.')).toEqual(['regarde:pres', 'dit:pres']);
+  });
+
+  it('counts them in textStats when the lexicon is there', () => {
+    const s = textStats('Il entra lentement. Il pleuvait. La maison rouge.', morph);
+    expect(s.marks).toEqual({ ps: 1, imp: 1, adverbe: 1, adjectif: 1 });
+    expect(textStats('Il entra.').marks).toBeUndefined();
+    expect(textStats('Il a mangé.', morph).marks).toEqual({ pc: 1 });
   });
 });
 
